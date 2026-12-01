@@ -98,6 +98,21 @@ populated it shows a clearly-labelled *Sample* / *Pending* state.
 | `/api/poll-disclosures` | `disclosures` (+ screening cache) | `FMP_API_KEY` |
 | `/api/refresh-prices`   | `prices` (charts + returns)      | `FMP_API_KEY` |
 | `/api/rescreen`         | `screenings` (AAOIFI verdicts)   | `SCREENING_API_KEY` (else mock) |
+| `/api/poll-disclosures?...&digest=1` | emails the **daily digest** (once-daily cron) | `EMAIL_API_KEY` + `ALERT_EMAIL_TO` |
+
+## Daily email digest (the Telegram replacement)
+Set `EMAIL_API_KEY`, `ALERT_EMAIL_TO` (the inbox your assistant reads) and `ALERT_EMAIL_FROM`,
+then add **one** cron-job.org entry, once a day:
+```
+https://<your-app>.vercel.app/api/poll-disclosures?secret=<CRON_SECRET>&digest=1
+```
+It compiles the last 24h of disclosures into one comprehensive email — per name: the AAOIFI
+verdict + the three ratios (30/30/5), dual-anchor performance with the filing-lag caveat, and a
+plain-language read — so an email assistant (or you) gets the whole day's intelligence in one
+message. The frequent poll entries omit `&digest=1` and never email. The digest reads **stored**
+data + the price cache, so it still sends when the live source is rate-limited. One send per UTC
+day (`&force=1` to override; `&hours=N` to widen the window). Email stays OFF until the keys are
+set — `/api/status` shows `config.email.ready` and the last send.
 
 ## Verify the engine
 ```bash

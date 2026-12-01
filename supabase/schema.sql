@@ -126,8 +126,23 @@ create table if not exists notifications (
 );
 create index if not exists notifications_user_idx on notifications (user_id, created_at desc);
 
+-- Daily email digest log. Written by api/poll-disclosures.js when called with &digest=1 after a
+-- successful send. `sent_date` is UNIQUE so the digest goes out at most once per UTC day (the
+-- one-per-day guard; &force=1 bypasses the check but the insert still de-dupes). Tolerated absent
+-- by the code — without this table the digest still sends, just without the guard.
+create table if not exists digest_log (
+  id          bigint generated always as identity primary key,
+  sent_date   date not null unique,
+  recipients  integer,
+  subject     text,
+  provider_id text,                      -- the email provider's message id (not a secret)
+  ok          boolean not null default true,
+  created_at  timestamptz not null default now()
+);
+
 -- Lock everything down; only the service role (used server-side) may read/write.
 alter table follows            enable row level security;
+alter table digest_log         enable row level security;
 alter table notifications      enable row level security;
 alter table disclosures        enable row level security;
 alter table watchlist          enable row level security;

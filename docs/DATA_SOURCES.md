@@ -71,6 +71,13 @@ than a vendor verdict, and it keeps AAOIFI as the single source of truth.
 | `GET /api/refresh-prices` | `prices` (charts + returns), batched to provider quota | `FMP_API_KEY` |
 | `GET /api/rescreen` | `screenings` (AAOIFI verdicts), ≤25/run → `{done,remaining}` | `SCREENING_API_KEY` (else mock) |
 | `GET /api/refresh-trends` | `smart_money_trends` materialized board | — |
+| `GET /api/poll-disclosures?...&digest=1` | **emails the daily digest** (once-daily cron; `&hours=N`, `&force=1`) | `EMAIL_API_KEY` + `ALERT_EMAIL_TO` |
+
+**Alert delivery:** the daily digest is rendered by the pure `api/_lib/digest.js` (verdict + the
+three AAOIFI ratios, dual-anchor performance, filing lag, plain-language read) and sent by
+`api/_lib/email.js` — a provider-pluggable transport gated on `EMAIL_API_KEY` (default **Resend**;
+no key → safe no-op). In-app alerts still fan out per-follower via `notifications`; email is the
+"read it once a day" rail (replaces Telegram). One send per UTC day, guarded by `digest_log`.
 
 ### Engine `_lib` (pure, shared by API + frontend)
 
@@ -89,6 +96,7 @@ CRON_SECRET                                  # protects the cron endpoints
 FMP_API_KEY        # real disclosures (SEC/Congress) AND real prices
 QUIVER_API_KEY     # alternative disclosure source
 SCREENING_API_KEY · SCREENING_PROVIDER (halalterminal|zoya) · SCREENING_API_BASE
+EMAIL_API_KEY · ALERT_EMAIL_TO · ALERT_EMAIL_FROM · EMAIL_PROVIDER · EMAIL_API_BASE  # daily digest
 ANTHROPIC_API_KEY  # optional
 ```
 

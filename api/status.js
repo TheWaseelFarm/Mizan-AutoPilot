@@ -5,6 +5,7 @@
 //
 // Hit it on your phone: https://<app>.vercel.app/api/status
 import { supabase } from "./_lib/supabase.js";
+import { emailStatus } from "./_lib/email.js";
 
 const has = (k) => !!(process.env[k] && String(process.env[k]).trim());
 
@@ -18,6 +19,8 @@ export default async function handler(_req, res) {
     screening: has("SCREENING_API_KEY"),     // real AAOIFI screening (Zoya / Halal Terminal)
     screeningProvider: process.env.SCREENING_PROVIDER || (has("SCREENING_API_KEY") ? "(configured)" : "mock"),
     cronSecret: has("CRON_SECRET"),
+    // Email digest readiness (no secret values — key presence + recipient COUNT only).
+    email: emailStatus(), // { provider, hasKey, recipients, from, ready }
   };
   const out = { ok: true, time: new Date().toISOString(), config };
 
@@ -50,10 +53,11 @@ export default async function handler(_req, res) {
       count("screenings"),
       count("follows"),
     ]);
-    const [latestDisclosure, latestPrice, latestScreen] = await Promise.all([
+    const [latestDisclosure, latestPrice, latestScreen, lastDigest] = await Promise.all([
       latest("disclosures", "created_at"),
       latest("prices", "updated_at"),
       latest("screenings", "fetched_at"),
+      latest("digest_log", "created_at"),
     ]);
 
     // Portfolio depth — the app groups disclosures by actor and only RANKS actors with >= 3
@@ -77,6 +81,7 @@ export default async function handler(_req, res) {
       prices: { tickers: prices, latest: latestPrice },
       screenings: { cached: screenings, latest: latestScreen },
       follows,
+      digest: { lastSent: lastDigest }, // last daily email digest (null = none sent yet)
     };
 
     const realDisclosures = (disclosures || 0) > 0;
@@ -90,6 +95,8 @@ export default async function handler(_req, res) {
     if (!realDisclosures) notes.push("No disclosures cached — the app falls back to embedded SAMPLE data. Run /api/poll-disclosures?secret=CRON_SECRET (needs FMP_API_KEY) to ingest real filings.");
     if (realDisclosures && !realPrices) notes.push("No prices cached — returns show 'indicative' and charts read 'Pending' until /api/refresh-prices?secret=CRON_SECRET runs (needs FMP_API_KEY).");
     if (realDisclosures && !config.screening) notes.push("SCREENING_API_KEY unset — verdicts use the MOCK screening adapter. Set the key (Zoya / Halal Terminal) for real AAOIFI ratios, then /api/rescreen.");
+    if (!config.email.ready) notes.push("Email digest OFF — set EMAIL_API_KEY + ALERT_EMAIL_TO (and ALERT_EMAIL_FROM) to email the daily digest. Then add a once-daily cron: /api/poll-disclosures?secret=CRON_SECRET&digest=1");
+    else if (!lastDigest) notes.push("Email digest configured but none sent yet — add a once-daily cron hitting /api/poll-disclosures?secret=CRON_SECRET&digest=1 (or test with &digest=1&force=1).");
     out.summary = realDisclosures
       ? `Serving REAL data: ${disclosures} disclosures (${screened ?? "?"} screened), ${prices ?? 0} price series cached.`
       : "Not serving real data yet — see notes.";
